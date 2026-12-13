@@ -1,0 +1,78 @@
+// =====================================================================
+// Validation queries to run in DAX query view / DAX Studio before
+// changing anything users can see. Names are illustrative.
+// =====================================================================
+
+
+// ---------------------------------------------------------------------
+// 1. Bridge-table coverage: every fact key must exist in the bridge
+//    COUNTROWS of an empty table returns BLANK, so "+ 0" shows 0.
+// ---------------------------------------------------------------------
+EVALUATE
+ROW (
+    "Sales keys not in bridge",
+        COUNTROWS ( EXCEPT ( VALUES ( Sales[BridgeKey] ), VALUES ( Bridge[BridgeKey] ) ) ) + 0,
+    "Plan keys not in bridge",
+        COUNTROWS ( EXCEPT ( VALUES ( Plan[BridgeKey] ), VALUES ( Bridge[BridgeKey] ) ) ) + 0,
+    "Bridge key unique?",
+        COUNTROWS ( Bridge ) = DISTINCTCOUNT ( Bridge[BridgeKey] )
+)
+
+
+// ---------------------------------------------------------------------
+// 2. Blank keys. EXCEPT can't see these, because they hide behind the
+//    relationship's virtual blank row, so check them separately.
+// ---------------------------------------------------------------------
+EVALUATE
+ROW (
+    "Sales blank keys",  COUNTROWS ( FILTER ( Sales,  ISBLANK ( Sales[BridgeKey] ) ) ) + 0,
+    "Plan blank keys",   COUNTROWS ( FILTER ( Plan,   ISBLANK ( Plan[BridgeKey] ) ) ) + 0,
+    "Bridge blank keys", COUNTROWS ( FILTER ( Bridge, ISBLANK ( Bridge[BridgeKey] ) ) ) + 0
+)
+
+
+// ---------------------------------------------------------------------
+// 3. Old vs new measure parity, by store, for the last full week.
+//    Returns ONLY rows that differ. Empty result = safe to deploy.
+// ---------------------------------------------------------------------
+DEFINE
+    VAR LastFullWeek =
+        CALCULATETABLE (
+            VALUES ( 'Date'[Date] ),
+            'Date'[RelativeWeek] = -1
+        )
+EVALUATE
+FILTER (
+    ADDCOLUMNS (
+        CALCULATETABLE ( VALUES ( Store[StoreCode] ), LastFullWeek ),
+        "Old", CALCULATE ( [Net Sales (slow)], LastFullWeek ),
+        "New", CALCULATE ( [Net Sales], LastFullWeek )
+    ),
+    ABS ( [Old] - [New] ) > 0.005
+        || ISBLANK ( [Old] ) <> ISBLANK ( [New] )
+)
+
+
+// ---------------------------------------------------------------------
+// 4. Mapping check: every input combination lands in exactly one bucket.
+//    Compare the output with an expected-mapping table written BEFORE
+//    looking at the data.
+// ---------------------------------------------------------------------
+EVALUATE
+SUMMARIZECOLUMNS (
+    Store[StoreType],
+    Sales[FulfilmentType],
+    Sales[DeliveryMode],
+    "Rows", COUNTROWS ( Sales )
+)
+ORDER BY Store[StoreType], Sales[FulfilmentType]
+
+
+// ---------------------------------------------------------------------
+// 5. Find every measure that uses a pattern (e.g. stock snapshot logic)
+// ---------------------------------------------------------------------
+EVALUATE
+FILTER (
+    SELECTCOLUMNS ( INFO.MEASURES (), "Name", [Name], "Expression", [Expression] ),
+    CONTAINSSTRING ( [Expression], "Snapshot Date" )
+)

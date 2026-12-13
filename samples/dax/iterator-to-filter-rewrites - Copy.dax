@@ -1,0 +1,108 @@
+// =====================================================================
+// Iterator → filter rewrites (same results, storage-engine friendly)
+// Generic example model: Sales[Amount], Sales[Cost], Sales[GLAccount],
+// Sales[Company], Store[LFLStart], Store[LFLEnd], 'Date'[Date]
+// All names and values are illustrative.
+// =====================================================================
+
+
+// ---------------------------------------------------------------------
+// 1. Conditional sum written as a row-by-row loop
+// ---------------------------------------------------------------------
+
+// BEFORE: the formula engine evaluates IF on every row
+Net Sales (slow) =
+SUMX (
+    Sales,
+    IF ( Sales[GLAccount] IN { "4000", "4010", "4020" }, Sales[Amount] )
+)
+
+// AFTER: one storage-engine scan. KEEPFILTERS intersects with the
+// user's existing filters instead of replacing them, which matches the
+// original IF behaviour exactly.
+Net Sales =
+CALCULATE (
+    SUM ( Sales[Amount] ),
+    KEEPFILTERS ( Sales[GLAccount] IN { "4000", "4010", "4020" } )
+)
+
+
+// ---------------------------------------------------------------------
+// 2. FILTER over a whole fact table
+// ---------------------------------------------------------------------
+
+// BEFORE: materialises the full table and tests each row
+Net Cost (slow) =
+SUMX (
+    FILTER (
+        Sales,
+        NOT Sales[GLAccount] IN { "5900", "5910" }
+            && Sales[Company] = "RETAIL"
+    ),
+    Sales[Cost]
+)
+
+// AFTER: two column filters
+Net Cost =
+CALCULATE (
+    SUM ( Sales[Cost] ),
+    KEEPFILTERS ( NOT Sales[GLAccount] IN { "5900", "5910" } ),
+    KEEPFILTERS ( Sales[Company] = "RETAIL" )
+)
+
+
+// ---------------------------------------------------------------------
+// 3. Like-for-like (LFL) store test computed per row
+// ---------------------------------------------------------------------
+
+// BEFORE: two RELATED + DATEDIFF calls on every fact row
+LFL Sales (slow) =
+SUMX (
+    Sales,
+    IF (
+        DATEDIFF ( RELATED ( Store[LFLStart] ), Sales[OrderDate], DAY ) > 364
+            && DATEDIFF ( RELATED ( Store[LFLEnd] ), Sales[OrderDate], DAY ) <= 0,
+        Sales[Amount]
+    )
+)
+
+// AFTER (option A, no model change): evaluate the LFL test once per
+// distinct (LFLStart, LFLEnd, OrderDate) combination, then apply the
+// qualifying combinations as a filter.
+LFL Sales =
+VAR Combos =
+    SUMMARIZE ( Sales, Store[LFLStart], Store[LFLEnd], Sales[OrderDate] )
+VAR Qualifying =
+    FILTER (
+        Combos,
+        DATEDIFF ( Store[LFLStart], Sales[OrderDate], DAY ) > 364
+            && DATEDIFF ( Store[LFLEnd], Sales[OrderDate], DAY ) <= 0
+    )
+RETURN
+    CALCULATE ( [Net Sales], KEEPFILTERS ( Qualifying ) )
+
+// AFTER (option B, preferred long term): precompute Sales[IsLFL] in
+// the warehouse / Delta table. Direct Lake models cannot have calculated
+// columns, so row-level flags belong upstream.
+LFL Sales (flag) =
+CALCULATE ( [Net Sales], KEEPFILTERS ( Sales[IsLFL] = TRUE () ) )
+
+
+// ---------------------------------------------------------------------
+// 4. Repeated inner value inside a calculation item
+// ---------------------------------------------------------------------
+
+// BEFORE: the inner FILTER is re-evaluated for every outer row
+// AFTER: compute it once in a VAR and reuse it
+-- Calculation item: MTD
+VAR LastDay =
+    MAX ( 'Date'[Date] )
+VAR PeriodDates =
+    CALCULATETABLE (
+        VALUES ( 'Date'[Date] ),
+        'Date'[FiscalMonth] = MAX ( 'Date'[FiscalMonth] ),
+        'Date'[Date] <= LastDay,
+        REMOVEFILTERS ( 'Date' )
+    )
+RETURN
+    CALCULATE ( SELECTEDMEASURE (), PeriodDates )

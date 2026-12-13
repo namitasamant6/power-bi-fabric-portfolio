@@ -1,0 +1,69 @@
+// =====================================================================
+// Period-to-date anchored on the LAST COMPLETE DAY, with a test harness
+// Problem solved: on Mondays, a WTD anchored on TODAY() showed one day of
+// the new week instead of the full previous fiscal week.
+// All table and column names are illustrative.
+// =====================================================================
+
+// ---------------------------------------------------------------------
+// Test harness: a disconnected table 'Sim Run Date'[Run Date].
+// In Desktop, pick a date to simulate any run day. With nothing selected
+// (production), it falls back to TODAY(), so no test code needs removing.
+// Note: the service runs in UTC. Convert to local time if runs happen
+// early in the morning local time.
+// ---------------------------------------------------------------------
+Run Date =
+VAR Simulated = SELECTEDVALUE ( 'Sim Run Date'[Run Date] )
+RETURN
+    COALESCE ( Simulated, TODAY () )
+
+Anchor Date =
+[Run Date] - 1          // last complete day
+
+// ---------------------------------------------------------------------
+// Calculation group "Period", items derive from [Anchor Date]
+// ---------------------------------------------------------------------
+
+-- Item: WTD
+VAR Anchor = [Anchor Date]
+VAR AnchorWeek =
+    LOOKUPVALUE ( 'Date'[FiscalWeekKey], 'Date'[Date], Anchor )
+RETURN
+    CALCULATE (
+        SELECTEDMEASURE (),
+        REMOVEFILTERS ( 'Date' ),
+        'Date'[FiscalWeekKey] = AnchorWeek,
+        'Date'[Date] <= Anchor
+    )
+
+-- Item: MTD
+VAR Anchor = [Anchor Date]
+VAR AnchorMonth =
+    LOOKUPVALUE ( 'Date'[FiscalMonthKey], 'Date'[Date], Anchor )
+RETURN
+    CALCULATE (
+        SELECTEDMEASURE (),
+        REMOVEFILTERS ( 'Date' ),
+        'Date'[FiscalMonthKey] = AnchorMonth,
+        'Date'[Date] <= Anchor
+    )
+
+-- Item: YTD
+VAR Anchor = [Anchor Date]
+VAR AnchorYear =
+    LOOKUPVALUE ( 'Date'[FiscalYear], 'Date'[Date], Anchor )
+RETURN
+    CALCULATE (
+        SELECTEDMEASURE (),
+        REMOVEFILTERS ( 'Date' ),
+        'Date'[FiscalYear] = AnchorYear,
+        'Date'[Date] <= Anchor
+    )
+
+// ---------------------------------------------------------------------
+// Test cases to run with the harness
+//   Run Date = a Monday      -> WTD = full previous fiscal week
+//   Run Date = a Tuesday     -> WTD = Monday only
+//   Run Date = 1st of month  -> MTD = full previous fiscal month
+//   Run Date = 1st of year   -> YTD = full previous fiscal year
+// ---------------------------------------------------------------------
