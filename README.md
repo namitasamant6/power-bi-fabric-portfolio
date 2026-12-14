@@ -96,5 +96,5 @@ Rewritten examples of patterns I use. Every name and value in them is generic.
 
 ## Contact
 
-- LinkedIn: `your-linkedin-url`
+- LinkedIn: `in/namita-samant-2706b3129`
 - Email: `namitasamant6@gmail.com`
