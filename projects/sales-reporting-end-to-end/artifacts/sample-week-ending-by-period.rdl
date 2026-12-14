@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sanitised sample paginated report (portfolio version)
+  - Generic model, table and column names; no real connection details
+  - Shows the pattern used across the production report suite:
+      * one DAX query per section returning (Period column x KPI row) from a KPI table + calculation group
+      * a single matrix per section, grouped by KPI category and KPI
+      * KPI formatting / RAG colouring centralised in report Code instead of repeated IIF blocks
+  - Point the data source at your own semantic model to run it.
+-->
+<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition" xmlns:rd="http://schemas.microsoft.com/SQLServer/reporting/reportdesigner">
+  <AutoRefresh>0</AutoRefresh>
+  <DataSources>
+    <DataSource Name="SalesModel">
+      <ConnectionProperties>
+        <DataProvider>PBIDATASET</DataProvider>
+        <!-- Placeholder: replace with your workspace / semantic model connection -->
+        <ConnectString>Data Source=pbiazure://api.powerbi.com/;Initial Catalog=YOUR-SEMANTIC-MODEL;Integrated Security=ClaimsToken</ConnectString>
+      </ConnectionProperties>
+      <rd:SecurityType>None</rd:SecurityType>
+    </DataSource>
+  </DataSources>
+  <DataSets>
+    <DataSet Name="ReportDates">
+      <Query>
+        <DataSourceName>SalesModel</DataSourceName>
+        <CommandText>EVALUATE
+VAR WeekEnd =
+    CALCULATE ( MAX ( 'Date'[Date] ), 'Date'[Relative Fiscal Week] = -1 )
+RETURN
+    SUMMARIZECOLUMNS (
+        'Date'[Fiscal Week Caption],
+        FILTER ( VALUES ( 'Date'[Relative Fiscal Week] ), 'Date'[Relative Fiscal Week] = -1 ),
+        "Week End", FORMAT ( WeekEnd, "d MMMM yyyy" ),
+        "Week Start", FORMAT ( WeekEnd - 6, "d MMMM yyyy" )
+    )</CommandText>
+      </Query>
+      <Fields>
+        <Field Name="FiscalWeekCaption"><DataField>Date[Fiscal Week Caption]</DataField><rd:TypeName>System.String</rd:TypeName></Field>
+        <Field Name="WeekEnd"><DataField>[Week End]</DataField><rd:TypeName>System.String</rd:TypeName></Field>
+        <Field Name="WeekStart"><DataField>[Week Start]</DataField><rd:TypeName>System.String</rd:TypeName></Field>
+      </Fields>
+    </DataSet>
+    <DataSet Name="TotalSales">
+      <Query>
+        <DataSourceName>SalesModel</DataSourceName>
+        <CommandText>EVALUATE
+SUMMARIZECOLUMNS (
+    'Week Ending Periods'[Period],          -- calculation group: Mon..Sun, WTD, MTD, QTD, YTD of LAST week
+    'Week Ending Periods'[Ordinal],
+    'KPI Table'[Category],
+    'KPI Table'[CategorySort],
+    'KPI Table'[KPI],
+    'KPI Table'[KPI_ID],
+    FILTER ( VALUES ( Store[Store Type] ), Store[Store Type] &lt;&gt; "Distribution Centre" ),
+    FILTER ( VALUES ( Company[Company Code] ), Company[Company Code] = "RETAIL" ),
+    FILTER ( VALUES ( 'Date'[Relative Fiscal Week] ), 'Date'[Relative Fiscal Week] &lt;= -1 ),
+    FILTER ( VALUES ( Product[Is Product Category] ), Product[Is Product Category] = TRUE () ),
+    FILTER ( VALUES ( 'KPI Table'[Is Placeholder] ), 'KPI Table'[Is Placeholder] = FALSE () ),
+    "KPI Value", COALESCE ( [KPI Value (Written)], 0 )
+)</CommandText>
+      </Query>
+      <Fields>
+        <Field Name="Period"><DataField>Week Ending Periods[Period]</DataField><rd:TypeName>System.String</rd:TypeName></Field>
+        <Field Name="PeriodOrdinal"><DataField>Week Ending Periods[Ordinal]</DataField><rd:TypeName>System.Int64</rd:TypeName></Field>
+        <Field Name="Category"><DataField>KPI Table[Category]</DataField><rd:TypeName>System.String</rd:TypeName></Field>
+        <Field Name="CategorySort"><DataField>KPI Table[CategorySort]</DataField><rd:TypeName>System.Int64</rd:TypeName></Field>
+        <Field Name="KPI"><DataField>KPI Table[KPI]</DataField><rd:TypeName>System.String</rd:TypeName></Field>
+        <Field Name="KPI_ID"><DataField>KPI Table[KPI_ID]</DataField><rd:TypeName>System.Int64</rd:TypeName></Field>
+        <Field Name="KPIValue"><DataField>[KPI Value]</DataField><rd:TypeName>System.Double</rd:TypeName></Field>
+      </Fields>
+    </DataSet>
+  </DataSets>
+  <ReportSections>
+    <ReportSection>
+      <Body>
+        <ReportItems>
+          <Textbox Name="Title">
+            <CanGrow>true</CanGrow>
+            <KeepTogether>true</KeepTogether>
+            <Paragraphs>
+              <Paragraph>
+                <TextRuns>
+                  <TextRun>
+                    <Value>="Week Ending Report | " &amp; First(Fields!FiscalWeekCaption.Value, "ReportDates") &amp; " - Written Product Sales by Period"</Value>
+                    <Style><FontSize>16pt</FontSize><FontWeight>Bold</FontWeight><Color>DimGray</Color></Style>
+                  </TextRun>
+                </TextRuns>
+              </Paragraph>
+              <Paragraph>
+                <TextRuns>
+                  <TextRun>
+                    <Value>="Date range: " &amp; First(Fields!WeekStart.Value, "ReportDates") &amp; " - " &amp; First(Fields!WeekEnd.Value, "ReportDates")</Value>
+                    <Style><Color>Gray</Color></Style>
+                  </TextRun>
+                </TextRuns>
+              </Paragraph>
+            </Paragraphs>
+            <Top>0.2cm</Top>
+            <Left>0.2cm</Left>
+            <Height>1.4cm</Height>
+            <Width>28cm</Width>
+            <Style />
+          </Textbox>
+          <Tablix Name="TotalSalesMatrix">
+            <TablixCorner>
+              <TablixCornerRows>
+                <TablixCornerRow>
+                  <TablixCornerCell>
+                    <CellContents>
+                      <Textbox Name="CornerSection">
+                        <CanGrow>true</CanGrow>
+                        <KeepTogether>true</KeepTogether>
+                        <Paragraphs><Paragraph><TextRuns><TextRun><Value>Total Sales</Value><Style><FontWeight>Bold</FontWeight><Color>White</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs>
+                        <Style><Border><Color>LightGrey</Color><Style>Solid</Style></Border><BackgroundColor>#1E3A5F</BackgroundColor><VerticalAlign>Middle</VerticalAlign></Style>
+                      </Textbox>
+                    </CellContents>
+                  </TablixCornerCell>
+                  <TablixCornerCell>
+                    <CellContents>
+                      <Textbox Name="CornerKpi">
+                        <CanGrow>true</CanGrow>
+                        <KeepTogether>true</KeepTogether>
+                        <Paragraphs><Paragraph><TextRuns><TextRun><Value>Key Performance Indicator</Value><Style><FontWeight>Bold</FontWeight><Color>White</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs>
+                        <Style><Border><Color>LightGrey</Color><Style>Solid</Style></Border><BackgroundColor>#1E3A5F</BackgroundColor><VerticalAlign>Middle</VerticalAlign></Style>
+                      </Textbox>
+                    </CellContents>
+                  </TablixCornerCell>
+                </TablixCornerRow>
+              </TablixCornerRows>
+            </TablixCorner>
+            <TablixBody>
+              <TablixColumns>
+                <TablixColumn><Width>2.6cm</Width></TablixColumn>
+              </TablixColumns>
+              <TablixRows>
+                <TablixRow>
+                  <Height>0.8cm</Height>
+                  <TablixCells>
+                    <TablixCell>
+                      <CellContents>
+                        <Textbox Name="KPIValueCell">
+                          <CanGrow>true</CanGrow>
+                          <KeepTogether>true</KeepTogether>
+                          <Paragraphs>
+                            <Paragraph>
+                              <TextRuns>
+                                <TextRun>
+                                  <Value>=Code.FormatKpi(Fields!KPI_ID.Value, Sum(Fields!KPIValue.Value))</Value>
+                                  <Style>
+                                    <FontWeight>=IIf(Code.IsVarianceKpi(Fields!KPI_ID.Value), "Bold", "Normal")</FontWeight>
+                                    <Color>=Code.KpiColour(Fields!KPI_ID.Value, Sum(Fields!KPIValue.Value))</Color>
+                                  </Style>
+                                </TextRun>
+                              </TextRuns>
+                              <Style><TextAlign>Right</TextAlign></Style>
+                            </Paragraph>
+                          </Paragraphs>
+                          <Style><Border><Color>LightGrey</Color><Style>Solid</Style></Border><VerticalAlign>Middle</VerticalAlign><PaddingRight>4pt</PaddingRight></Style>
+                        </Textbox>
+                      </CellContents>
+                    </TablixCell>
+                  </TablixCells>
+                </TablixRow>
+              </TablixRows>
+            </TablixBody>
+            <TablixColumnHierarchy>
+              <TablixMembers>
+                <TablixMember>
+                  <Group Name="PeriodGroup">
+                    <GroupExpressions><GroupExpression>=Fields!Period.Value</GroupExpression></GroupExpressions>
+                    <Filters>
+                      <Filter>
+                        <FilterExpression>=Fields!Period.Value</FilterExpression>
+                        <Operator>NotEqual</Operator>
+                        <FilterValues><FilterValue>Total Wk</FilterValue></FilterValues>
+                      </Filter>
+                    </Filters>
+                  </Group>
+                  <SortExpressions><SortExpression><Value>=Fields!PeriodOrdinal.Value</Value></SortExpression></SortExpressions>
+                  <TablixHeader>
+                    <Size>1cm</Size>
+                    <CellContents>
+                      <Textbox Name="PeriodHeader">
+                        <CanGrow>true</CanGrow>
+                        <KeepTogether>true</KeepTogether>
+                        <Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Period.Value</Value><Style><FontWeight>Bold</FontWeight><Color>DimGray</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs>
+                        <Style><Border><Color>LightGrey</Color><Style>Solid</Style></Border><BackgroundColor>#EEF0F3</BackgroundColor><VerticalAlign>Middle</VerticalAlign></Style>
+                      </Textbox>
+                    </CellContents>
+                  </TablixHeader>
+                </TablixMember>
+              </TablixMembers>
+            </TablixColumnHierarchy>
+            <TablixRowHierarchy>
+              <TablixMembers>
+                <TablixMember>
+                  <Group Name="CategoryGroup">
+                    <GroupExpressions><GroupExpression>=Fields!Category.Value</GroupExpression></GroupExpressions>
+                  </Group>
+                  <SortExpressions><SortExpression><Value>=Fields!CategorySort.Value</Value></SortExpression></SortExpressions>
+                  <TablixHeader>
+                    <Size>3.3cm</Size>
+                    <CellContents>
+                      <Textbox Name="CategoryHeader">
+                        <CanGrow>true</CanGrow>
+                        <KeepTogether>true</KeepTogether>
+                        <Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Category.Value</Value><Style><FontWeight>Bold</FontWeight><Color>DimGray</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs>
+                        <Style><Border><Color>LightGrey</Color><Style>Solid</Style></Border><VerticalAlign>Middle</VerticalAlign></Style>
+                      </Textbox>
+                    </CellContents>
+                  </TablixHeader>
+                  <TablixMembers>
+                    <TablixMember>
+                      <Group Name="KpiGroup">
+                        <GroupExpressions><GroupExpression>=Fields!KPI.Value</GroupExpression></GroupExpressions>
+                      </Group>
+                      <SortExpressions><SortExpression><Value>=Fields!KPI_ID.Value</Value></SortExpression></SortExpressions>
+                      <TablixHeader>
+                        <Size>5.6cm</Size>
+                        <CellContents>
+                          <Textbox Name="KpiHeader">
+                            <CanGrow>true</CanGrow>
+                            <KeepTogether>true</KeepTogether>
+                            <Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!KPI.Value</Value><Style><Color>DimGray</Color></Style></TextRun></TextRuns></Paragraph></Paragraphs>
+                            <Style><Border><Color>LightGrey</Color><Style>Solid</Style></Border><VerticalAlign>Middle</VerticalAlign><PaddingLeft>4pt</PaddingLeft></Style>
+                          </Textbox>
+                        </CellContents>
+                      </TablixHeader>
+                    </TablixMember>
+                  </TablixMembers>
+                </TablixMember>
+              </TablixMembers>
+            </TablixRowHierarchy>
+            <DataSetName>TotalSales</DataSetName>
+            <Top>1.8cm</Top>
+            <Left>0.2cm</Left>
+            <Height>1.8cm</Height>
+            <Width>11.5cm</Width>
+            <Style />
+          </Tablix>
+        </ReportItems>
+        <Height>4cm</Height>
+        <Style />
+      </Body>
+      <Width>30cm</Width>
+      <Page>
+        <PageFooter>
+          <Height>1.2cm</Height>
+          <PrintOnFirstPage>true</PrintOnFirstPage>
+          <PrintOnLastPage>true</PrintOnLastPage>
+          <ReportItems>
+            <Textbox Name="Footer">
+              <CanGrow>true</CanGrow>
+              <KeepTogether>true</KeepTogether>
+              <Paragraphs>
+                <Paragraph>
+                  <TextRuns>
+                    <TextRun>
+                      <!-- Convert UTC service time to local time with a time-zone aware function, not a fixed hour offset -->
+                      <Value>="Run: " &amp; Format(System.TimeZoneInfo.ConvertTimeBySystemTimeZoneId(Globals!ExecutionTime.ToUniversalTime(), "YOUR-TIME-ZONE-ID"), "dd/MM/yyyy h:mm tt") &amp; "  |  Source: certified Sales semantic model  |  Internal use only"</Value>
+                      <Style><FontSize>8pt</FontSize><Color>Gray</Color></Style>
+                    </TextRun>
+                  </TextRuns>
+                </Paragraph>
+              </Paragraphs>
+              <Top>0.2cm</Top>
+              <Left>0.2cm</Left>
+              <Height>0.6cm</Height>
+              <Width>28cm</Width>
+              <Style />
+            </Textbox>
+          </ReportItems>
+          <Style />
+        </PageFooter>
+        <PageHeight>21cm</PageHeight>
+        <PageWidth>32cm</PageWidth>
+        <LeftMargin>1cm</LeftMargin>
+        <RightMargin>1cm</RightMargin>
+        <TopMargin>1cm</TopMargin>
+        <BottomMargin>1cm</BottomMargin>
+        <Style />
+      </Page>
+    </ReportSection>
+  </ReportSections>
+  <Code>
+' KPI presentation rules in one place (the production reports repeated these IIF blocks in every cell).
+' Percentage KPIs: margin %, variance %, strike rate.
+Private PercentKpis As Integer() = New Integer() {3, 5, 7, 9, 10, 11, 12, 13, 17, 19, 21, 23, 26, 28, 29, 30, 31, 34, 37, 40}
+' Variance KPIs get bold text and red / amber / green colouring.
+Private VarianceKpis As Integer() = New Integer() {3, 5, 7, 9, 17, 19, 21, 23, 26, 28, 34, 37, 40}
+
+Public Function IsVarianceKpi(ByVal kpiId As Integer) As Boolean
+    Return Array.IndexOf(VarianceKpis, kpiId) &gt;= 0
+End Function
+
+Public Function FormatKpi(ByVal kpiId As Integer, ByVal value As Object) As String
+    If value Is Nothing OrElse IsDBNull(value) Then Return ""
+    If Array.IndexOf(PercentKpis, kpiId) &gt;= 0 Then Return FormatPercent(CDbl(value), 1)
+    Return Format(CDbl(value), "#,##0")
+End Function
+
+Public Function KpiColour(ByVal kpiId As Integer, ByVal value As Object) As String
+    If value Is Nothing OrElse IsDBNull(value) OrElse CDbl(value) = 0 Then Return "White"   ' hide zero / blank
+    If Not IsVarianceKpi(kpiId) Then Return "DimGray"
+    If CDbl(value) &gt;= 0 Then Return "#2E8540"          ' on or above comparison
+    If CDbl(value) &gt;= -0.05 Then Return "#C98A00"      ' within 5% below
+    Return "#B42318"                                     ' more than 5% below
+End Function
+  </Code>
+  <rd:ReportUnitType>Cm</rd:ReportUnitType>
+</Report>

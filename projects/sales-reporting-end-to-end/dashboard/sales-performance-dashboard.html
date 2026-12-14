@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sales Performance Dashboard (prototype, mock data)</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb;
+    --brand:#1e3a5f; --accent:#2f6fb0; --good:#2e8540; --warn:#c98a00; --bad:#b42318;
+    --good-bg:#e7f4ea; --warn-bg:#fdf3dc; --bad-bg:#fbe9e7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+  header{background:var(--brand);color:#fff;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  header h1{font-size:18px;margin:0;font-weight:600}
+  header .sub{font-size:12px;opacity:.8}
+  .badge{background:#ffffff22;border:1px solid #ffffff44;border-radius:12px;padding:3px 10px;font-size:11px}
+  .wrap{padding:16px 24px 32px;max-width:1400px;margin:0 auto}
+  .filters{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px}
+  .f{display:flex;flex-direction:column;gap:4px}
+  .f label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;min-width:150px}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .seg button{font:inherit;border:0;background:#fff;padding:6px 12px;cursor:pointer;color:var(--ink)}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button.on{background:var(--accent);color:#fff}
+  .tabs{display:flex;gap:4px;margin:4px 0 12px}
+  .tabs button{font:inherit;border:1px solid var(--line);border-bottom:none;background:#eef0f3;padding:8px 14px;border-radius:6px 6px 0 0;cursor:pointer;color:var(--muted)}
+  .tabs button.on{background:var(--card);color:var(--ink);font-weight:600}
+  .cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+  .card .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .card .v{font-size:22px;font-weight:600;margin-top:4px}
+  .card .d{font-size:12px;margin-top:2px}
+  .pos{color:var(--good)} .neg{color:var(--bad)} .amb{color:var(--warn)}
+  .grid{display:grid;grid-template-columns:1.35fr 1fr;gap:14px}
+  .grid.stack{grid-template-columns:1fr}
+  .grid.stack #chart{max-width:640px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow:auto}
+  .panel h2{font-size:14px;margin:0 0 8px;font-weight:600}
+  .panel .note{font-size:11px;color:var(--muted);margin-top:6px}
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  th,td{border:1px solid var(--line);padding:5px 7px;text-align:right;white-space:nowrap}
+  th{background:#eef0f3;color:#374151;font-weight:600}
+  td.l,th.l{text-align:left}
+  tr.cat td{background:#f8f9fb;font-weight:600;text-align:left;color:#374151}
+  td.rag-g{background:var(--good-bg);color:var(--good);font-weight:600}
+  td.rag-a{background:var(--warn-bg);color:var(--warn);font-weight:600}
+  td.rag-r{background:var(--bad-bg);color:var(--bad);font-weight:600}
+  .legend{display:flex;gap:14px;font-size:11px;color:var(--muted);margin-top:6px;flex-wrap:wrap}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  footer{font-size:11px;color:var(--muted);text-align:center;margin-top:18px}
+  @media (max-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Sales Performance Dashboard</h1>
+    <div class="sub" id="subtitle"></div>
+  </div>
+  <span class="badge">Prototype · mock data · built on the certified Sales semantic model design</span>
+</header>
+
+<div class="wrap">
+  <div class="filters">
+    <div class="f"><label>Sales basis</label>
+      <div class="seg" id="basis"><button data-v="Written" class="on">Written</button><button data-v="Delivered">Delivered</button></div>
+    </div>
+    <div class="f"><label>Run mode</label>
+      <div class="seg" id="mode"><button data-v="daily" class="on">Daily (current week)</button><button data-v="weekend">Week ending (last week)</button></div>
+    </div>
+    <div class="f"><label>Segment</label>
+      <select id="segment">
+        <option>Total Sales</option><option>Total Core</option><option>Core In-Store</option>
+        <option>Core Online</option><option>Online Only</option><option>Total Digital</option>
+      </select>
+    </div>
+    <div class="f"><label>Period (region / category views)</label>
+      <select id="period"><option>Daily</option><option selected>WTD</option><option>MTD</option><option>QTD</option><option>YTD</option></select>
+    </div>
+    <div class="f"><label>Region</label>
+      <select id="region"><option>All regions</option></select>
+    </div>
+    <div class="f"><label>Category</label>
+      <select id="category"><option>All categories</option></select>
+    </div>
+  </div>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="tabs" id="tabs">
+    <button data-v="period" class="on">By Period</button>
+    <button data-v="region">By Region &amp; Area</button>
+    <button data-v="category">By Category</button>
+  </div>
+
+  <div class="grid" id="grid">
+    <div class="panel"><h2 id="tableTitle"></h2><div id="table"></div>
+      <div class="legend">
+        <span><span class="sw" style="background:var(--good-bg);border:1px solid var(--good)"></span>On or above LY / budget</span>
+        <span><span class="sw" style="background:var(--warn-bg);border:1px solid var(--warn)"></span>Within 5% below</span>
+        <span><span class="sw" style="background:var(--bad-bg);border:1px solid var(--bad)"></span>More than 5% below</span>
+      </div>
+    </div>
+    <div class="panel"><h2 id="chartTitle"></h2><div id="chart"></div>
+      <div class="note">Bars: actual sales. Marker: budget. Hover for values.</div>
+    </div>
+  </div>
+
+  <footer>All figures are randomly generated mock data for portfolio purposes. Layout and KPI logic mirror the production paginated reports (8 RDLs) consolidated into one interactive view.</footer>
+</div>
+
+<script>
+// ---------- deterministic mock data ----------
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R = rng(20261214);
+const REGIONS = {"North":["Area N1","Area N2"],"South":["Area S1","Area S2","Area S3"],"East":["Area E1","Area E2"],"West":["Area W1","Area W2"],"Central":["Area C1"]};
+const CATEGORIES = ["Living","Bedroom","Dining","Outdoor","Office","Decor"];
+const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const SEG_SHARE = {"Total Sales":1,"Total Core":0.86,"Core In-Store":0.62,"Core Online":0.24,"Online Only":0.14,"Total Digital":0.38};
+const SEG_HAS_TRAFFIC = {"Total Sales":true,"Total Core":true,"Core In-Store":true};
+const DAY_WEIGHT = [0.11,0.11,0.12,0.13,0.15,0.21,0.17];
+const PERIOD_MULT = {Daily:1/7,WTD:1,MTD:3.6,QTD:9.8,YTD:24};
+
+// base weekly sales per area x category (mock)
+const BASE = {};
+Object.entries(REGIONS).forEach(([r,areas])=>areas.forEach(a=>CATEGORIES.forEach(c=>{
+  const v = 30000 + R()*90000;
+  BASE[a+"|"+c] = {r, a, c, ty:v, ly:v*(0.88+R()*0.22), bud:v*(0.93+R()*0.14), gm:0.44+R()*0.12, gmLy:0.44+R()*0.12, atv:600+R()*900}
+})));
+
+const state = {basis:"Written", mode:"daily", segment:"Total Sales", period:"WTD", region:"All regions", category:"All categories", tab:"period"};
+
+function rows(){
+  return Object.values(BASE).filter(x =>
+    (state.region==="All regions" || x.r===state.region) &&
+    (state.category==="All categories" || x.c===state.category));
+}
+function noise(key){ // stable per-column variation so each column tells its own story
+  let h=2166136261; for(const ch of key+state.basis+state.segment+state.mode){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}
+  const r=rng(h); return {ty:0.94+r()*0.12, ly:0.92+r()*0.2, bud:0.95+r()*0.12, gm:0.97+r()*0.06, atv:0.93+r()*0.14};
+}
+function agg(list, mult, key){
+  const n = key ? noise(key) : {ty:1,ly:1,bud:1,gm:1,atv:1};
+  const s = SEG_SHARE[state.segment] * (state.basis==="Delivered"?0.93:1) * (state.mode==="weekend"?1.04:1);
+  let ty=0,ly=0,bud=0,gm=0,gmLy=0,orders=0;
+  list.forEach(x=>{const t=x.ty*s*mult*n.ty, l=x.ly*s*mult*n.ly; ty+=t; ly+=l; bud+=x.bud*s*mult*n.bud; gm+=t*x.gm*n.gm; gmLy+=l*x.gmLy; orders+=t/(x.atv*n.atv);});
+  const traffic = SEG_HAS_TRAFFIC[state.segment] ? orders*(state.segment==="Core In-Store"?4.1:5.6)*(2-n.bud) : null;
+  return {ty,ly,bud,gm,gmLy,gmPct:ty?gm/ty:0,gmPctLy:ly?gmLy/ly:0,orders,atv:orders?ty/orders:0,units:orders*1.8,
+          traffic, strike: traffic? orders/traffic : null,
+          vsLy: ly? ty/ly-1:0, vsBud: bud? ty/bud-1:0, gmVsLy: gmLy? gm/gmLy-1:0};
+}
+
+// ---------- formatting ----------
+const fmt$ = v => v==null?"–":"$"+Math.round(v).toLocaleString("en-US");
+const fmtN = v => v==null?"–":Math.round(v).toLocaleString("en-US");
+const fmtP = v => v==null?"–":(v*100).toFixed(1)+"%";
+const ragCls = v => v==null?"":(v>=0?"rag-g":(v>=-0.05?"rag-a":"rag-r"));
+const txtCls = v => v==null?"":(v>=0?"pos":(v>=-0.05?"amb":"neg"));
+
+// ---------- KPI catalogue (mirrors the model's KPI table: 4 categories) ----------
+const KPIS = [
+  {cat:"Product Sales", name:b=>b+" Sales $", get:a=>a.ty, f:fmt$},
+  {cat:"Product Sales", name:b=>b+" Sales $ LY", get:a=>a.ly, f:fmt$},
+  {cat:"Product Sales", name:b=>b+" Sales $ Var LY %", get:a=>a.vsLy, f:fmtP, rag:true},
+  {cat:"Budget", name:()=>"Budget $", get:a=>a.bud, f:fmt$},
+  {cat:"Budget", name:()=>"Budget Var %", get:a=>a.vsBud, f:fmtP, rag:true},
+  {cat:"Gross Margin", name:()=>"GM $ TY", get:a=>a.gm, f:fmt$},
+  {cat:"Gross Margin", name:()=>"GM $ Var LY %", get:a=>a.gmVsLy, f:fmtP, rag:true},
+  {cat:"Gross Margin", name:()=>"GM % TY", get:a=>a.gmPct, f:fmtP},
+  {cat:"Gross Margin", name:()=>"GM % LY", get:a=>a.gmPctLy, f:fmtP},
+  {cat:"Other Metrics", name:()=>"Transactions", get:a=>a.orders, f:fmtN},
+  {cat:"Other Metrics", name:()=>"ATV", get:a=>a.atv, f:fmt$},
+  {cat:"Other Metrics", name:()=>"Units", get:a=>a.units, f:fmtN},
+  {cat:"Other Metrics", name:()=>"In-Store Traffic", get:a=>a.traffic, f:fmtN, traffic:true},
+  {cat:"Other Metrics", name:()=>"In-Store Strike Rate %", get:a=>a.strike, f:fmtP, traffic:true},
+];
+
+// ---------- render ----------
+function subtitle(){
+  const wk = state.mode==="daily" ? "Current fiscal week to yesterday (Tue–Sun run)" : "Previous full fiscal week (Monday run)";
+  document.getElementById("subtitle").textContent = `${state.basis} product sales · ${state.segment} · ${wk}`;
+}
+function renderCards(){
+  const lastDay = state.mode==="daily"?4:7;
+  const a = state.tab==="period"
+    ? agg(rows(), PERIOD_MULT.WTD*DAY_WEIGHT.slice(0,lastDay).reduce((x,y)=>x+y,0), "WTD")   // cards = WTD column
+    : agg(rows(), PERIOD_MULT[state.period]);                                                // cards = Total column
+  const card = (k,v,d,dv) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div>${d?`<div class="d ${txtCls(dv)}">${d}</div>`:'<div class="d">&nbsp;</div>'}</div>`;
+  document.getElementById("cards").innerHTML =
+    card(state.basis+" Sales", fmt$(a.ty), (a.vsLy>=0?"▲ ":"▼ ")+fmtP(a.vsLy)+" vs LY", a.vsLy) +
+    card("vs Budget", fmtP(a.vsBud), "Budget "+fmt$(a.bud), a.vsBud) +
+    card("Gross Margin %", fmtP(a.gmPct), "LY "+fmtP(a.gmPctLy), a.gmPct-a.gmPctLy) +
+    card("Transactions", fmtN(a.orders), "", null) +
+    card("ATV", fmt$(a.atv), "", null) +
+    card("Strike Rate", a.strike==null?"n/a":fmtP(a.strike), a.strike==null?"Not applicable for this segment":"In-store visitors who bought", null);
+}
+function kpiTable(cols, getAgg){
+  const list = KPIS.filter(k=>!k.traffic || SEG_HAS_TRAFFIC[state.segment]);
+  const aggs = cols.map(getAgg);
+  let h = `<table><tr><th class="l">KPI</th>${cols.map(c=>`<th>${c}</th>`).join("")}</tr>`;
+  let last="";
+  list.forEach(k=>{
+    if(k.cat!==last){h+=`<tr class="cat"><td colspan="${cols.length+1}">${k.cat}</td></tr>`;last=k.cat;}
+    h+=`<tr><td class="l">${k.name(state.basis)}</td>${aggs.map(a=>{const v=k.get(a);return `<td class="${k.rag?ragCls(v):""}">${k.f(v)}</td>`}).join("")}</tr>`;
+  });
+  return h+"</table>";
+}
+function renderTable(){
+  const t = document.getElementById("table"), title = document.getElementById("tableTitle");
+  const list = rows();
+  if(state.tab==="period"){
+    title.textContent = `${state.basis} Product Sales by Period: ${state.segment}`;
+    const lastDay = state.mode==="daily" ? 4 : 7;           // mock: daily run sees Mon–Thu so far
+    const days = DAYS.slice(0,lastDay);
+    const cols = [...days,"WTD","MTD","QTD","YTD"];
+    t.innerHTML = kpiTable(cols, c=>{
+      const i = DAYS.indexOf(c);
+      return agg(list, i>=0 ? DAY_WEIGHT[i] : PERIOD_MULT[c]*(c==="WTD"?DAY_WEIGHT.slice(0,lastDay).reduce((a,b)=>a+b,0):1), c);
+    });
+  } else if(state.tab==="region"){
+    title.textContent = `${state.period} ${state.basis} Product Sales by Region & Area: ${state.segment}`;
+    const areas = state.region==="All regions" ? Object.keys(REGIONS) : REGIONS[state.region];
+    const key = state.region==="All regions" ? "r" : "a";
+    t.innerHTML = kpiTable([...areas,"Total"], c=> agg(c==="Total"?list:list.filter(x=>x[key]===c), PERIOD_MULT[state.period]));
+  } else {
+    title.textContent = `${state.period} ${state.basis} Product Sales by Category: ${state.segment}`;
+    const cats = state.category==="All categories" ? CATEGORIES : [state.category];
+    const saved = SEG_HAS_TRAFFIC[state.segment]; // traffic is not allocated to categories
+    SEG_HAS_TRAFFIC[state.segment] = false;
+    t.innerHTML = kpiTable([...cats,"Total"], c=> agg(c==="Total"?list:list.filter(x=>x.c===c), PERIOD_MULT[state.period]));
+    SEG_HAS_TRAFFIC[state.segment] = saved;
+  }
+}
+function renderChart(){
+  const el = document.getElementById("chart"), title = document.getElementById("chartTitle");
+  const list = rows(); let labels, data;
+  if(state.tab==="period"){
+    const lastDay = state.mode==="daily"?4:7;
+    labels = DAYS.slice(0,lastDay); data = labels.map((d,i)=>agg(list,DAY_WEIGHT[i],d));
+    title.textContent = "Daily sales vs budget";
+  } else if(state.tab==="region"){
+    labels = state.region==="All regions"?Object.keys(REGIONS):REGIONS[state.region];
+    const key = state.region==="All regions"?"r":"a";
+    data = labels.map(l=>agg(list.filter(x=>x[key]===l),PERIOD_MULT[state.period]));
+    title.textContent = `${state.period} sales vs budget by ${key==="r"?"region":"area"}`;
+  } else {
+    labels = state.category==="All categories"?CATEGORIES:[state.category];
+    data = labels.map(l=>agg(list.filter(x=>x.c===l),PERIOD_MULT[state.period]));
+    title.textContent = `${state.period} sales vs budget by category`;
+  }
+  const W=520,H=300,P={l:64,r:12,t:12,b:40};
+  const max = Math.max(...data.map(d=>Math.max(d.ty,d.bud)))*1.1||1;
+  const bw = (W-P.l-P.r)/labels.length;
+  const y = v => P.t+(H-P.t-P.b)*(1-v/max);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${title.textContent}">`;
+  for(let i=0;i<=4;i++){const v=max*i/4;s+=`<line x1="${P.l}" x2="${W-P.r}" y1="${y(v)}" y2="${y(v)}" stroke="#e5e7eb"/><text x="${P.l-6}" y="${y(v)+4}" font-size="10" text-anchor="end" fill="#6b7280">${v>=1e6?(v/1e6).toFixed(1)+"M":Math.round(v/1e3)+"k"}</text>`}
+  data.forEach((d,i)=>{
+    const x = P.l+i*bw+bw*0.2, w = bw*0.6, col = d.vsBud>=0?"#2f6fb0":(d.vsBud>=-0.05?"#c98a00":"#b42318");
+    s+=`<rect x="${x}" y="${y(d.ty)}" width="${w}" height="${H-P.b-y(d.ty)}" fill="${col}" rx="2"><title>${labels[i]}: ${fmt$(d.ty)} (budget ${fmt$(d.bud)}, ${fmtP(d.vsBud)})</title></rect>`;
+    s+=`<line x1="${x-3}" x2="${x+w+3}" y1="${y(d.bud)}" y2="${y(d.bud)}" stroke="#111827" stroke-width="2.5"><title>Budget ${fmt$(d.bud)}</title></line>`;
+    s+=`<text x="${x+w/2}" y="${H-P.b+16}" font-size="11" text-anchor="middle" fill="#374151">${labels[i]}</text>`;
+  });
+  el.innerHTML = s+"</svg>";
+}
+function render(){document.getElementById("grid").classList.toggle("stack",state.tab==="period");subtitle();renderCards();renderTable();renderChart();
+  document.getElementById("period").disabled = state.tab==="period";}
+
+// ---------- wire up filters ----------
+Object.keys(REGIONS).forEach(r=>document.getElementById("region").insertAdjacentHTML("beforeend",`<option>${r}</option>`));
+CATEGORIES.forEach(c=>document.getElementById("category").insertAdjacentHTML("beforeend",`<option>${c}</option>`));
+function segBind(id,key){document.querySelectorAll(`#${id} button`).forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(`#${id} button`).forEach(x=>x.classList.remove("on"));b.classList.add("on");state[key]=b.dataset.v;render();});}
+segBind("basis","basis"); segBind("mode","mode"); segBind("tabs","tab");
+["segment","period","region","category"].forEach(id=>document.getElementById(id).onchange=e=>{state[id]=e.target.value;render();});
+render();
+</script>
+</body>
+</html>

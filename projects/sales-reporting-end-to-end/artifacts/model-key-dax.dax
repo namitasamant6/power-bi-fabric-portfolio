@@ -1,0 +1,183 @@
+// =====================================================================
+// Sales semantic model: key DAX patterns (anonymised)
+// Generic names: Sales (fact), Plan (fact), Traffic (fact), 'Date', Store,
+// Product, Company, 'LFL Exceptions', 'KPI Table', calculation groups.
+// GL codes, company codes and category names are placeholders.
+// =====================================================================
+
+
+// ---------------------------------------------------------------------
+// 1. KPI TABLE: one row per KPI, so one report matrix can show them all
+//    (calculated table, 40 KPIs in 4 categories in the real model)
+// ---------------------------------------------------------------------
+KPI Table =
+DATATABLE (
+    "Category", STRING, "CategorySort", INTEGER, "KPI", STRING, "KPI_ID", INTEGER,
+    {
+        { "Gross Margin",  1, "GM $ TY",               1 },
+        { "Gross Margin",  1, "GM $ LY",               2 },
+        { "Gross Margin",  1, "GM $ TY Var LY %",      3 },
+        { "Gross Margin",  1, "GM % TY",              10 },
+        { "Gross Margin",  1, "GM % LY",              11 },
+        { "Product Sales", 2, "Sales $",              14 },
+        { "Product Sales", 2, "Sales $ LW",           15 },
+        { "Product Sales", 2, "Sales $ LY",           16 },
+        { "Product Sales", 2, "Sales $ Var LY %",     17 },
+        { "Product Sales", 2, "Sales LFL $",          18 },
+        { "Product Sales", 2, "Sales LFL %",          19 },
+        { "Budget",        3, "Budget $",             20 },
+        { "Budget",        3, "Budget Var %",         21 },
+        { "Other Metrics", 4, "In-Store Traffic",     24 },
+        { "Other Metrics", 4, "In-Store Strike Rate %", 29 },
+        { "Other Metrics", 4, "Transactions TY",      32 },
+        { "Other Metrics", 4, "ATV TY",               35 },
+        { "Other Metrics", 4, "Units TY",             38 }
+        // ... placeholder rows for KPIs agreed but not yet sourced
+    }
+)
+
+// One measure resolves whichever KPI row is in context.
+// Zero becomes BLANK so empty KPIs drop out of the report.
+KPI Value (Written) =
+VAR _v =
+    SWITCH (
+        SELECTEDVALUE ( 'KPI Table'[KPI_ID] ),
+        1,  [Written GP],
+        2,  [Written GP (LY)],
+        3,  [Written GP (CY vs LY %)],
+        10, [Written GP %],
+        11, [Written GP % (LY)],
+        14, [Written Sales],
+        15, [Written Sales (LW)],
+        16, [Written Sales (LY)],
+        17, [Written Sales (CY vs LY %)],
+        18, [Written Sales LFL],
+        19, [Written Sales LFL % Var],
+        20, [Written Sales Budget],
+        21, [Written Sales (Actual vs Budget)],
+        24, [In-Store Traffic],
+        29, [Written Strike Rate (In-Store)],
+        32, [Written Order Count],
+        35, [Written ATV],
+        38, [Written Sales Qty],
+        BLANK ()
+    )
+RETURN
+    IF ( ISBLANK ( _v ) || _v = 0, BLANK (), _v )
+
+
+// ---------------------------------------------------------------------
+// 2. REPORT-PERIOD CALCULATION GROUPS
+//    Two run modes, each for Written and Delivered (4 groups in total):
+//    - "Daily" run (Tue-Sun): current fiscal week, days so far + WTD..YTD to yesterday
+//    - "Week ending" run (Mon): the previous complete fiscal week
+// ---------------------------------------------------------------------
+
+-- Calculation group: Week Ending Periods (Monday run). Example items:
+-- Item "Mon" (Ordinal 0) ... "Sun" (Ordinal 6)
+CALCULATE (
+    SELECTEDMEASURE (),
+    'Date'[Relative Fiscal Week] = -1,
+    'Date'[Fiscal Day Caption] = "Monday"
+)
+-- Item "WTD": the whole of last week, up to yesterday
+CALCULATE (
+    SELECTEDMEASURE (),
+    'Date'[Relative Fiscal Week] = -1,
+    'Date'[Relative Date] <= -1
+)
+-- Item "MTD": month to the end of last week (anchored on complete weeks)
+CALCULATE (
+    SELECTEDMEASURE (),
+    'Date'[Relative Fiscal Month] = 0,
+    'Date'[Relative Fiscal Week] <= -1
+)
+
+-- Calculation group: Daily Periods (Tue-Sun run). Example items:
+-- Item "WTD": current week to yesterday, so today's partial data never leaks in
+CALCULATE (
+    SELECTEDMEASURE (),
+    'Date'[Relative Fiscal Week] = 0,
+    'Date'[Relative Date] <= -1
+)
+
+
+// ---------------------------------------------------------------------
+// 3. TIME INTELLIGENCE: gaps fixed while porting from the older model
+// ---------------------------------------------------------------------
+
+-- WTD, rewritten. The older version filtered Fiscal Month + Fiscal Day of Month,
+-- which silently truncated any fiscal week that straddles a month boundary.
+CALCULATE (
+    SELECTEDMEASURE (),
+    ALL ( 'Date' ),
+    'Date'[Fiscal Year] IN VALUES ( 'Date'[Fiscal Year] ),
+    'Date'[Fiscal Week of Year] IN VALUES ( 'Date'[Fiscal Week of Year] ),
+    'Date'[Relative Date] <= MAX ( 'Date'[Relative Date] )
+)
+
+-- QTD, new: did not exist in the older model
+CALCULATE (
+    SELECTEDMEASURE (),
+    ALL ( 'Date' ),
+    'Date'[Fiscal Year] IN VALUES ( 'Date'[Fiscal Year] ),
+    'Date'[Fiscal Quarter of Year] IN VALUES ( 'Date'[Fiscal Quarter of Year] ),
+    'Date'[Fiscal Day of Quarter] <= MAX ( 'Date'[Fiscal Day of Quarter] )
+)
+
+-- LY: 364-day offset (retail 52-week alignment), deliberately NOT SAMEPERIODLASTYEAR,
+-- so Monday is compared with Monday.
+CALCULATE ( SELECTEDMEASURE (), DATEADD ( 'Date'[Date], -364, DAY ) )
+
+
+// ---------------------------------------------------------------------
+// 4. LIKE-FOR-LIKE with a business-maintained exceptions table
+//    (stores excluded from LFL for refits, relocations, closures...)
+// ---------------------------------------------------------------------
+Written Sales LFL =
+CALCULATE (
+    [Written Sales Base],
+    NOT ( Store[Store Code] IN VALUES ( 'LFL Exceptions'[Store Code] ) )
+)
+
+
+// ---------------------------------------------------------------------
+// 5. BUDGET at category grain, filtered by the product dimension
+//    without a physical relationship (TREATAS)
+// ---------------------------------------------------------------------
+Written Sales Budget =
+CALCULATE (
+    SUM ( Plan[Amount] ),
+    Plan[Scenario] = "Budget",
+    Plan[Metric] = "Written Sales",
+    TREATAS ( VALUES ( Product[Category] ), Plan[Category] )
+)
+
+
+// ---------------------------------------------------------------------
+// 6. TRAFFIC and STRIKE RATE (in-store conversion)
+// ---------------------------------------------------------------------
+In-Store Traffic =
+CALCULATE ( SUM ( Traffic[Hourly Count] ), Traffic[Is Preferred Counter] = 1 )
+
+Written Strike Rate (In-Store) =
+CALCULATE (
+    DIVIDE ( [Written Order Count], [In-Store Traffic] ),
+    KEEPFILTERS ( Sales[Is Dropship] = FALSE () ),
+    KEEPFILTERS ( Sales[Channel] = "Stores" )
+)
+
+Written ATV = DIVIDE ( [Written Sales], [Written Order Count] )
+
+Written GP % = DIVIDE ( [Written GP], [Written Sales] )
+
+
+// ---------------------------------------------------------------------
+// 7. BASE MEASURE: storage-engine friendly version
+//    (see case study 1 for the before/after optimisation)
+// ---------------------------------------------------------------------
+Written Sales =
+CALCULATE (
+    SUM ( Sales[Line Amount Ex Tax] ),
+    KEEPFILTERS ( Sales[GL Account] IN { "4000", "4010", "4020" } )
+)

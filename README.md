@@ -18,7 +18,7 @@ This repository documents my major work from **the second half of 2026** on an e
 | **Scale** | ~41M-row sales fact, 133M-row inventory snapshot, 45-table / 880-measure semantic model, 100+ reports |
 | **Languages** | DAX, T-SQL, Python, Power Query (M), KQL |
 | **Tools** | DAX Studio, VertiPaq Analyzer, Performance Analyzer, Tabular Editor / ALM Toolkit, Fabric Capacity Metrics, Fabric Activator, Azure DevOps |
-| **Work delivered** | 20+ projects and fixes across sales, inventory, supply chain, delivery, store performance and governance |
+| **Work delivered** | 20+ projects and fixes across sales, inventory, supply chain, delivery, store performance and governance, plus one end-to-end model and report release |
 
 ## Highlights
 
@@ -42,6 +42,12 @@ Each case study follows the same structure: **Problem → Investigation → Root
 | 4 | [Delivery distance to nearest DC and delivery mode mapping](case-studies/04-delivery-distance-and-mode.md) | Data modelling, geospatial SQL, DAX | 99.9% of delivery orders matched; 97/97 postcodes verified |
 | 5 | [Fabric capacity throttling](case-studies/05-fabric-capacity-throttling.md) | Capacity admin, monitoring | Throttling diagnosed; plan prioritising scheduling and query cost over buying capacity |
 | 6 | [Semantic model optimisation and governance review](case-studies/06-semantic-model-governance-review.md) | Model design, lineage, RLS | 79% unused columns found; 880 → ~400 measures planned |
+
+## End-to-end project
+
+| Project | Focus | Key result |
+|---|---|---|
+| [Sales semantic model, paginated report suite and interactive dashboard](projects/sales-reporting-end-to-end/README.md) | Requirements → model design → testing → 8 paginated reports → deployment pipeline → certification → app, access and subscriptions | Certified Direct Lake model (17 tables, 105 measures, 40-KPI framework) feeding daily and weekly trading packs |
 
 **More work:** [Other projects](more-work.md) covers order-count ETL defects, a paginated-report bug fix, historical product status, a made-to-order tracker, stock measure fixes, an ERP migration impact assessment and more.
 
@@ -81,7 +87,8 @@ Rewritten examples of patterns I use. Every name and value in them is generic.
 | Data modelling | Case study 4; [historical product status](more-work.md#historical-product-status); [bridge table](more-work.md#sales-vs-plan-bridge-table) |
 | Warehouse SQL / ETL | Case studies 2, 3, 4 |
 | Fabric administration & monitoring | Case study 5 |
-| Paginated reports (RDL) | [Written sales report review](more-work.md#paginated-report-review) |
+| Paginated reports (RDL) | [End-to-end project](projects/sales-reporting-end-to-end/04-reports-and-dashboard.md); [written sales report review](more-work.md#paginated-report-review) |
+| Release management | [Deployment pipeline, certification, app, access, subscriptions](projects/sales-reporting-end-to-end/05-deployment-and-release.md) |
 | Lineage & governance | Case study 6; [ERP migration impact](more-work.md#erp-migration-impact-assessment) |
 | Stakeholder communication | Decision lists, business guides, incident notes in every case study |
 
@@ -89,5 +96,5 @@ Rewritten examples of patterns I use. Every name and value in them is generic.
 
 ## Contact
 
-- LinkedIn: `in/namita-samant-2706b3129`
-- Email: `namitasamant6@gmail.com`
+- LinkedIn: `your-linkedin-url`
+- Email: `your-email`
